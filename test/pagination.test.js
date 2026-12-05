@@ -89,5 +89,5 @@ test("cache serializes and expires after the TTL", () => {
   assert.equal(parseCache(raw, now + CACHE_TTL_MS + 1), null);
   assert.equal(parseCache("not-json"), null);
   assert.equal(parseCache(null), null);
-  assert.equal(cacheKey("pc"), "hnfounders.v1.pc");
+  assert.equal(cacheKey("pc"), "hnfounders.v2.pc");
 });

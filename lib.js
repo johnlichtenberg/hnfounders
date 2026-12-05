@@ -7,7 +7,7 @@ export const FIREBASE_USER = "https://hacker-news.firebaseio.com/v0/user";
 export const FIREBASE_ITEM = "https://hacker-news.firebaseio.com/v0/item";
 export const HN_ITEM = "https://news.ycombinator.com/item?id=";
 export const HN_USER = "https://news.ycombinator.com/user?id=";
-export const CACHE_PREFIX = "hnfounders.v1.";
+export const CACHE_PREFIX = "hnfounders.v2.";
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 export const ALGOLIA_PAGE_SIZE = 1000;
 
