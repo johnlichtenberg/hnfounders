@@ -209,6 +209,8 @@ export function parseAlgoliaHit(hit) {
 
 export function parseFirebaseItem(item) {
   if (!item || item.deleted || item.dead || item.id == null) return null;
+  // Purged submissions sometimes remain as a bare {id, type} with no author or content.
+  if (!item.by && !item.title && !item.text && item.time == null) return null;
   const id = idString(item.id);
   const kind = classifyItem(item);
   const text = item.text || "";

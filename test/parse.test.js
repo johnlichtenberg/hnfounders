@@ -79,6 +79,10 @@ test("parseFirebaseItem skips deleted and dead items", () => {
   assert.equal(parseFirebaseItem(null), null);
 });
 
+test("parseFirebaseItem skips purged stub items with no author or content", () => {
+  assert.equal(parseFirebaseItem({ id: 8949201, type: "story" }), null);
+});
+
 test("parseFirebaseItem maps a comment and a story", () => {
   const comment = parseFirebaseItem({
     id: 22371977,
