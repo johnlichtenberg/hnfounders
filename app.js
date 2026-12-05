@@ -1,11 +1,15 @@
 import {
+  ALGOLIA_FEED_PAGE_SIZE,
   ALGOLIA_ITEM,
   FIREBASE_ITEM,
   FIREBASE_USER,
+  GAP_FILL_MAX,
   activityRange,
   buildAlgoliaAuthorUrl,
+  buildAlgoliaAuthorsUrl,
   buildHash,
   cacheKey,
+  chunkHandlesForAlgolia,
   countKinds,
   describeGap,
   filterItems,
@@ -30,9 +34,12 @@ import {
 
 const PAGE_SIZE = 40;
 const FETCH_CONCURRENCY = 6;
+const FILL_PAGES_MAX = 5;
 
 const els = {
   founders: document.getElementById("founders"),
+  founderPick: document.getElementById("founderPick"),
+  founderFilter: document.getElementById("founderFilter"),
   types: document.getElementById("types"),
   q: document.getElementById("q"),
   refresh: document.getElementById("refresh"),
@@ -42,14 +49,17 @@ const els = {
   list: document.getElementById("list"),
   empty: document.getElementById("empty"),
   more: document.getElementById("more"),
+  title: document.getElementById("title"),
 };
 
 const state = {
   founders: [],
-  byHandle: {}, // handle -> { profile, items, gap, error }
+  byHandle: {},
+  allFeed: { items: [], until: null, complete: false, nbHits: null, fromCache: false },
   founder: "",
   type: "all",
   q: "",
+  chipQuery: "",
   shown: PAGE_SIZE,
   loading: false,
 };
@@ -58,35 +68,24 @@ function founderRecord(handle) {
   return state.founders.find((f) => f.handle.toLowerCase() === String(handle).toLowerCase()) || null;
 }
 
-function allItems() {
-  const lists = state.founders.map((f) => (state.byHandle[f.handle] || {}).items || []);
-  return mergeItems(lists);
+function currentBucket() {
+  if (state.founder) return state.byHandle[state.founder] || { items: [], complete: false };
+  return state.allFeed;
 }
 
 function visibleItems() {
-  return filterItems(allItems(), { handle: state.founder, type: state.type, query: state.q });
+  const handle = state.founder || "";
+  return filterItems(currentBucket().items || [], { handle, type: state.type, query: state.q });
+}
+
+function feedComplete() {
+  return Boolean(currentBucket().complete);
 }
 
 async function fetchJson(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Request failed (${res.status})`);
   return res.json();
-}
-
-async function fetchAlgoliaHistory(handle) {
-  const hits = [];
-  let until = null;
-  for (;;) {
-    const url = buildAlgoliaAuthorUrl(handle, until != null ? { until } : {});
-    const data = await fetchJson(url);
-    const page = Array.isArray(data.hits) ? data.hits : [];
-    hits.push(...page);
-    if (!shouldContinueAlgolia(page)) {
-      return { hits, nbHits: typeof data.nbHits === "number" ? data.nbHits : hits.length };
-    }
-    until = nextAlgoliaUntil(page);
-    if (until == null) return { hits, nbHits: data.nbHits };
-  }
 }
 
 async function mapPool(items, limit, fn) {
@@ -120,56 +119,206 @@ async function fetchMissingItems(ids) {
   return { recovered, unavailable };
 }
 
-async function loadFounder(handle, { bustCache } = {}) {
-  if (!bustCache) {
-    try {
-      const cached = parseCache(localStorage.getItem(cacheKey(handle)));
-      if (cached) {
-        return { profile: cached.profile, items: cached.items, gap: cached.gap, fromCache: true };
-      }
-    } catch {
-      // private mode or blocked storage
-    }
-  }
-  const userRaw = await fetchJson(`${FIREBASE_USER}/${encodeURIComponent(handle)}.json`);
-  const profile = parseFirebaseUser(userRaw);
-  if (!profile) throw new Error(`HN user ${handle} was not found`);
-  const { hits, nbHits } = await fetchAlgoliaHistory(handle);
-  const algoliaItems = hits.map(parseAlgoliaHit).filter(Boolean);
-  const missing = missingSubmittedIds(
-    profile.submitted,
-    algoliaItems.map((it) => it.id)
-  );
-  const { recovered, unavailable } = await fetchMissingItems(missing);
-  const items = mergeItems([algoliaItems, recovered]);
-  const gap = {
-    algoliaCount: algoliaItems.length,
-    algoliaReported: nbHits,
-    submittedCount: profile.submitted.length,
-    recovered: recovered.length,
-    unavailable,
-  };
+function readCache(key) {
   try {
-    localStorage.setItem(cacheKey(handle), serializeCache({ profile, items, gap }));
+    return parseCache(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(key, payload) {
+  try {
+    localStorage.setItem(key, serializeCache(payload));
   } catch {
     // quota or private mode
   }
-  return { profile, items, gap, fromCache: false };
+}
+
+function handlesList() {
+  return state.founders.map((f) => f.handle);
+}
+
+async function fetchAlgoliaPage(handles, until) {
+  const chunks = chunkHandlesForAlgolia(handles, { hitsPerPage: ALGOLIA_FEED_PAGE_SIZE, until });
+  const pages = await Promise.all(
+    chunks.map((chunk) => {
+      const url = chunk.length === 1
+        ? buildAlgoliaAuthorUrl(chunk[0], { hitsPerPage: ALGOLIA_FEED_PAGE_SIZE, until })
+        : buildAlgoliaAuthorsUrl(chunk, { hitsPerPage: ALGOLIA_FEED_PAGE_SIZE, until });
+      return fetchJson(url);
+    })
+  );
+  const hits = [];
+  let nbHits = 0;
+  let short = true;
+  for (const data of pages) {
+    const page = Array.isArray(data.hits) ? data.hits : [];
+    hits.push(...page);
+    if (typeof data.nbHits === "number") nbHits += data.nbHits;
+    if (shouldContinueAlgolia(page, ALGOLIA_FEED_PAGE_SIZE)) short = false;
+  }
+  return {
+    items: hits.map(parseAlgoliaHit).filter(Boolean),
+    nbHits,
+    complete: short || hits.length === 0,
+  };
+}
+
+async function loadAllFeed({ more = false, bustCache = false } = {}) {
+  if (!more && !bustCache && state.allFeed.items.length) return state.allFeed;
+  if (!more && !bustCache) {
+    const cached = readCache(cacheKey("all"));
+    if (cached) {
+      state.allFeed = {
+        items: cached.items,
+        until: cached.until,
+        complete: cached.complete,
+        nbHits: cached.nbHits,
+        fromCache: true,
+      };
+      return state.allFeed;
+    }
+  }
+  const until = more ? state.allFeed.until : null;
+  const page = await fetchAlgoliaPage(handlesList(), until);
+  const items = more ? mergeItems([state.allFeed.items, page.items]) : page.items;
+  const newUntil = nextAlgoliaUntil(page.items);
+  const complete = page.complete || (more && !page.items.length);
+  state.allFeed = {
+    items,
+    until: newUntil != null ? newUntil : state.allFeed.until,
+    complete,
+    nbHits: !more && page.nbHits ? page.nbHits : state.allFeed.nbHits,
+    fromCache: false,
+  };
+  if (!more) writeCache(cacheKey("all"), state.allFeed);
+  return state.allFeed;
+}
+
+async function loadFounderStats(handle) {
+  const rec = state.byHandle[handle] || (state.byHandle[handle] = { items: [], complete: false });
+  if (rec.stats && rec.stats.stories != null && rec.stats.first != null) return rec.stats;
+  const stats = rec.stats ? { ...rec.stats } : {};
+  try {
+    const base = "https://hn.algolia.com/api/v1/search_by_date";
+    const [storyData, commentData] = await Promise.all([
+      fetchJson(`${base}?${new URLSearchParams({ tags: `author_${handle},story`, hitsPerPage: "0" })}`),
+      fetchJson(`${base}?${new URLSearchParams({ tags: `author_${handle},comment`, hitsPerPage: "0" })}`),
+    ]);
+    stats.stories = storyData.nbHits;
+    stats.comments = commentData.nbHits;
+    stats.algoliaTotal = (storyData.nbHits || 0) + (commentData.nbHits || 0);
+  } catch {
+    // leave counts to loaded items
+  }
+  if (stats.last == null && rec.items && rec.items[0]) stats.last = rec.items[0].createdAt;
+  if (stats.first == null && rec.profile && rec.profile.submitted && rec.profile.submitted.length) {
+    const oldestId = rec.profile.submitted[rec.profile.submitted.length - 1];
+    try {
+      const raw = await fetchJson(`${FIREBASE_ITEM}/${oldestId}.json`);
+      const item = parseFirebaseItem(raw);
+      if (item && item.createdAt) stats.first = item.createdAt;
+      else if (raw && raw.time) stats.first = Number(raw.time);
+    } catch {
+      // ignore
+    }
+  }
+  rec.stats = stats;
+  return stats;
+}
+
+async function loadFounderPage(handle, { more = false, bustCache = false } = {}) {
+  let rec = state.byHandle[handle];
+  if (!rec || bustCache) {
+    rec = { items: [], until: null, complete: false, profile: rec && !bustCache ? rec.profile : null, stats: rec && !bustCache ? rec.stats : null, gap: null, fromCache: false };
+    state.byHandle[handle] = rec;
+  }
+  if (!more && !bustCache && rec.items.length) return rec;
+  if (!more && !bustCache) {
+    const cached = readCache(cacheKey(handle));
+    if (cached) {
+      state.byHandle[handle] = {
+        items: cached.items,
+        until: cached.until,
+        complete: cached.complete,
+        profile: cached.profile,
+        stats: cached.stats,
+        gap: cached.gap,
+        fromCache: true,
+      };
+      rec = state.byHandle[handle];
+      if (!rec.profile || !rec.stats) loadFounderMeta(handle);
+      return rec;
+    }
+  }
+  await loadFounderMeta(handle);
+  rec = state.byHandle[handle];
+  const until = more ? rec.until : null;
+  const page = await fetchAlgoliaPage([handle], until);
+  rec.items = more ? mergeItems([rec.items, page.items]) : page.items;
+  rec.until = nextAlgoliaUntil(page.items) != null ? nextAlgoliaUntil(page.items) : rec.until;
+  rec.complete = page.complete || (more && !page.items.length);
+  rec.fromCache = false;
+  if (page.nbHits != null) rec.nbHits = page.nbHits;
+  if (rec.complete) await maybeFillGaps(handle);
+  writeCache(cacheKey(handle), rec);
+  return rec;
+}
+
+async function loadFounderMeta(handle) {
+  const rec = state.byHandle[handle] || (state.byHandle[handle] = { items: [], complete: false });
+  if (!rec.profile) {
+    const userRaw = await fetchJson(`${FIREBASE_USER}/${encodeURIComponent(handle)}.json`);
+    rec.profile = parseFirebaseUser(userRaw);
+    if (!rec.profile) throw new Error(`HN user ${handle} was not found`);
+  }
+  // Stats are lazy and should not block the feed.
+  loadFounderStats(handle).then(() => {
+    if (state.founder === handle) renderStats();
+    writeCache(cacheKey(handle), rec);
+  }).catch(() => {});
+  return rec;
+}
+
+async function maybeFillGaps(handle) {
+  const rec = state.byHandle[handle];
+  if (!rec || !rec.profile || rec.gapFilled) return;
+  const missing = missingSubmittedIds(rec.profile.submitted, (rec.items || []).map((it) => it.id));
+  if (missing.length === 0) {
+    rec.gap = { algoliaCount: rec.items.length, submittedCount: rec.profile.submitted.length, recovered: 0, unavailable: 0 };
+    rec.gapFilled = true;
+    return;
+  }
+  if (missing.length > GAP_FILL_MAX) {
+    rec.gap = {
+      algoliaCount: rec.items.length,
+      submittedCount: rec.profile.submitted.length,
+      recovered: 0,
+      unavailable: missing.length,
+    };
+    rec.gapFilled = true;
+    return;
+  }
+  const { recovered, unavailable } = await fetchMissingItems(missing);
+  if (recovered.length) rec.items = mergeItems([rec.items, recovered]);
+  rec.gap = {
+    algoliaCount: rec.items.length - recovered.length,
+    submittedCount: rec.profile.submitted.length,
+    recovered: recovered.length,
+    unavailable,
+  };
+  rec.gapFilled = true;
 }
 
 function setStatus(text) {
   els.status.textContent = text || "";
 }
 
-function renderFounderChips() {
-  const buttons = [`<button type="button" data-handle="" aria-pressed="${state.founder ? "false" : "true"}">All</button>`];
-  for (const f of state.founders) {
-    const on = state.founder.toLowerCase() === f.handle.toLowerCase();
-    buttons.push(
-      `<button type="button" data-handle="${escapeAttr(f.handle)}" aria-pressed="${on ? "true" : "false"}">${escapeAttr(f.name)}</button>`
-    );
-  }
-  els.founders.innerHTML = buttons.join("");
+function setLoading(on) {
+  state.loading = on;
+  els.refresh.disabled = on;
+  els.refresh.classList.toggle("spin", on);
 }
 
 function escapeAttr(s) {
@@ -177,6 +326,39 @@ function escapeAttr(s) {
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;");
+}
+
+function chipMatches(f, q) {
+  if (!q) return true;
+  const hay = `${f.name} ${f.handle} ${f.company}`.toLowerCase();
+  return hay.includes(q);
+}
+
+function renderFounderChips() {
+  const q = state.chipQuery.trim().toLowerCase();
+  const buttons = [`<button type="button" data-handle="" aria-pressed="${state.founder ? "false" : "true"}">All</button>`];
+  for (const f of state.founders) {
+    if (!chipMatches(f, q)) continue;
+    const on = state.founder.toLowerCase() === f.handle.toLowerCase();
+    buttons.push(
+      `<button type="button" data-handle="${escapeAttr(f.handle)}" aria-pressed="${on ? "true" : "false"}">${escapeAttr(f.name)}</button>`
+    );
+  }
+  els.founders.innerHTML = buttons.join("");
+  const options = [`<option value="">All founders</option>`];
+  for (const f of state.founders) {
+    const label = f.company ? `${f.name} (${f.company})` : f.name;
+    const sel = state.founder === f.handle ? " selected" : "";
+    options.push(`<option value="${escapeAttr(f.handle)}"${sel}>${escapeAttr(label)}</option>`);
+  }
+  if (els.founderPick) {
+    els.founderPick.innerHTML = options.join("");
+    els.founderPick.value = state.founder;
+  }
+  const active = els.founders.querySelector('button[aria-pressed="true"]');
+  if (active && typeof active.scrollIntoView === "function") {
+    active.scrollIntoView({ inline: "center", block: "nearest" });
+  }
 }
 
 function renderTypeChips() {
@@ -187,27 +369,30 @@ function renderTypeChips() {
 
 function renderStats() {
   if (!state.founder) {
-    const items = visibleItems();
-    const all = filterItems(allItems(), { handle: "", type: "all", query: "" });
-    const counts = countKinds(all);
-    const range = activityRange(all);
-    els.stats.hidden = all.length === 0;
-    els.stats.innerHTML = all.length
-      ? `<h2>All founders</h2>
-         <dl>
-           <dt>Stories</dt><dd>${counts.stories}</dd>
-           <dt>Comments</dt><dd>${counts.comments}</dd>
-           ${range.first != null ? `<dt>Activity</dt><dd>${formatDate(range.first)} – ${formatDate(range.last)}</dd>` : ""}
-         </dl>`
-      : "";
+    const loaded = state.allFeed.items || [];
+    const counts = countKinds(loaded);
+    const range = activityRange(loaded);
+    const n = state.founders.length;
+    const total = state.allFeed.nbHits;
+    els.stats.hidden = false;
+    els.stats.innerHTML = `
+      <h2>All founders</h2>
+      <div>Newest posts and comments from ${n} account${n === 1 ? "" : "s"}. Older items load when you tap Show more.</div>
+      <dl>
+        <dt>Loaded</dt><dd>${loaded.length.toLocaleString("en-US")}${total ? " of about " + Number(total).toLocaleString("en-US") : ""}</dd>
+        <dt>Stories loaded</dt><dd>${counts.stories}</dd>
+        <dt>Comments loaded</dt><dd>${counts.comments}</dd>
+        ${range.last != null ? `<dt>Latest</dt><dd>${formatDate(range.last)}</dd>` : ""}
+      </dl>`;
     return;
   }
   const rec = founderRecord(state.founder);
   const data = state.byHandle[state.founder] || {};
   const profile = data.profile;
-  const items = data.items || [];
-  const counts = countKinds(items);
-  const range = activityRange(items);
+  const stats = data.stats || {};
+  const loaded = data.items || [];
+  const loadedCounts = countKinds(loaded);
+  const range = activityRange(loaded);
   if (!profile && !rec) {
     els.stats.hidden = true;
     els.stats.innerHTML = "";
@@ -217,7 +402,14 @@ function renderStats() {
   const company = rec && rec.company ? rec.company : "";
   const note = rec && rec.note ? rec.note : "";
   const handle = profile ? profile.handle : state.founder;
+  const stories = stats.stories != null ? stats.stories : loadedCounts.stories;
+  const comments = stats.comments != null ? stats.comments : loadedCounts.comments;
+  const first = stats.first || range.first;
+  const last = stats.last || range.last;
   const gapText = describeGap(data.gap);
+  const partial = !data.complete && loaded.length
+    ? `<p class="gap">${loaded.length.toLocaleString("en-US")} item${loaded.length === 1 ? "" : "s"} loaded so far. Older posts appear when you tap Show more.</p>`
+    : "";
   els.stats.hidden = false;
   els.stats.innerHTML = `
     <h2>${escapeAttr(name)} <span class="who">(<a href="${hnUserUrl(handle)}">${escapeAttr("@" + handle)}</a>${company ? ", " + escapeAttr(company) : ""})</span></h2>
@@ -225,11 +417,12 @@ function renderStats() {
     <dl>
       <dt>Karma</dt><dd>${profile && profile.karma != null ? profile.karma.toLocaleString("en-US") : "—"}</dd>
       <dt>Account created</dt><dd>${profile && profile.created ? formatDate(profile.created) : "—"}</dd>
-      <dt>Stories</dt><dd>${counts.stories}</dd>
-      <dt>Comments</dt><dd>${counts.comments}</dd>
-      <dt>First activity</dt><dd>${range.first ? formatDate(range.first) : "—"}</dd>
-      <dt>Last activity</dt><dd>${range.last ? formatDate(range.last) : "—"}</dd>
+      <dt>Stories</dt><dd>${stories != null ? Number(stories).toLocaleString("en-US") : "—"}</dd>
+      <dt>Comments</dt><dd>${comments != null ? Number(comments).toLocaleString("en-US") : "—"}</dd>
+      <dt>First activity</dt><dd>${first ? formatDate(first) : "—"}</dd>
+      <dt>Last activity</dt><dd>${last ? formatDate(last) : "—"}</dd>
     </dl>
+    ${partial}
     ${gapText ? `<p class="gap">${escapeAttr(gapText)}</p>` : ""}
   `;
 }
@@ -289,11 +482,23 @@ function renderList() {
   const items = visibleItems();
   const slice = items.slice(0, state.shown);
   els.list.innerHTML = slice.map(itemHtml).join("");
+  const canFetch = !feedComplete();
+  const moreVisible = items.length > state.shown;
   els.empty.hidden = slice.length > 0 || state.loading;
-  els.more.hidden = items.length <= state.shown;
-  els.more.textContent = `Show more (${items.length - state.shown} older)`;
+  els.more.hidden = !moreVisible && !canFetch;
+  if (moreVisible) {
+    const left = items.length - state.shown;
+    els.more.textContent = `Show more (${left} older loaded)`;
+  } else if (canFetch) {
+    els.more.textContent = "Show more (load older)";
+  }
   const noun = state.type === "posts" ? "posts" : state.type === "comments" ? "comments" : "items";
-  els.count.textContent = state.loading && !items.length ? "" : `${items.length} ${noun}`;
+  const totalHint = !state.founder && state.allFeed.nbHits
+    ? ` of about ${Number(state.allFeed.nbHits).toLocaleString("en-US")}`
+    : state.founder && (state.byHandle[state.founder] || {}).nbHits && !feedComplete()
+      ? ` of about ${Number(state.byHandle[state.founder].nbHits).toLocaleString("en-US")}`
+      : "";
+  els.count.textContent = `${items.length.toLocaleString("en-US")} ${noun}${totalHint}`;
 }
 
 function renderAll() {
@@ -320,40 +525,76 @@ function applyHash() {
   state.shown = PAGE_SIZE;
 }
 
-async function loadAll({ bustCache } = {}) {
-  state.loading = true;
-  els.refresh.disabled = true;
-  els.refresh.classList.add("spin");
-  const pending = state.founders.map((f) => f.handle);
-  setStatus(pending.length ? `Loading ${pending.map((h) => "@" + h).join(", ")}…` : "No founders in founders.json.");
-  renderAll();
-  const results = await Promise.allSettled(
-    state.founders.map(async (f) => {
-      const data = await loadFounder(f.handle, { bustCache });
-      state.byHandle[f.handle] = data;
-      renderStats();
-      renderList();
-      setStatus(`Loaded @${f.handle}…`);
-      return f.handle;
-    })
-  );
-  const errors = [];
-  results.forEach((r, i) => {
-    if (r.status === "rejected") {
-      const handle = state.founders[i].handle;
-      errors.push(`@${handle}: ${r.reason && r.reason.message ? r.reason.message : "failed"}`);
-      if (!state.byHandle[handle]) state.byHandle[handle] = { profile: null, items: [], gap: null, error: true };
+function statusAfterLoad({ fromCache } = {}) {
+  const items = visibleItems();
+  const bucket = currentBucket();
+  const loaded = (bucket.items || []).length;
+  const who = state.founder ? "@" + state.founder : "all founders";
+  let text = `${loaded.toLocaleString("en-US")} item${loaded === 1 ? "" : "s"} loaded for ${who}${fromCache ? " from cache" : ""}.`;
+  if (!bucket.complete) text += " Older items load when you tap Show more.";
+  if (state.q || state.type !== "all") text += ` ${items.length.toLocaleString("en-US")} match the current filter.`;
+  setStatus(text);
+}
+
+async function bootView({ bustCache = false, more = false } = {}) {
+  const already = !bustCache && !more && ((state.founder
+    ? ((state.byHandle[state.founder] || {}).items || [])
+    : state.allFeed.items).length > 0);
+  if (!already) setLoading(true);
+  try {
+    if (state.founder) {
+      setStatus(more ? `Loading older @${state.founder} items…` : `Loading @${state.founder}…`);
+      const rec = await loadFounderPage(state.founder, { more, bustCache });
+      statusAfterLoad({ fromCache: rec.fromCache && !more });
+    } else {
+      setStatus(more ? "Loading older items…" : `Loading newest items from ${state.founders.length} founders…`);
+      const feed = await loadAllFeed({ more, bustCache });
+      statusAfterLoad({ fromCache: feed.fromCache && !more });
     }
-  });
-  state.loading = false;
-  els.refresh.disabled = false;
-  els.refresh.classList.remove("spin");
-  const total = allItems().length;
-  const fromCache = state.founders.every((f) => (state.byHandle[f.handle] || {}).fromCache);
-  let status = total ? `${total} item${total === 1 ? "" : "s"} loaded${fromCache ? " from cache" : ""}.` : "No items found.";
-  if (errors.length) status += " " + errors.join(" ");
-  setStatus(status);
+  } catch (err) {
+    setStatus(err && err.message ? err.message : "Could not load items.");
+  } finally {
+    setLoading(false);
+    renderAll();
+  }
+}
+
+async function fillVisible() {
+  let guard = 0;
+  while (
+    visibleItems().length < state.shown &&
+    !feedComplete() &&
+    guard++ < FILL_PAGES_MAX &&
+    !state.loading
+  ) {
+    await bootView({ more: true });
+  }
+}
+
+async function onFiltersChanged() {
+  state.shown = PAGE_SIZE;
+  writeHash();
   renderAll();
+  await bootView();
+  await fillVisible();
+}
+
+async function showMore() {
+  const items = visibleItems();
+  if (items.length > state.shown) {
+    state.shown += PAGE_SIZE;
+    renderList();
+    return;
+  }
+  if (feedComplete()) {
+    renderList();
+    return;
+  }
+  const before = (currentBucket().items || []).length;
+  await bootView({ more: true });
+  await fillVisible();
+  if ((currentBucket().items || []).length >= before) state.shown += PAGE_SIZE;
+  renderList();
 }
 
 async function showParent(button) {
@@ -370,7 +611,6 @@ async function showParent(button) {
     } catch {
       raw = null;
     }
-    // Algolia item endpoint as a fallback for text/title
     if (!raw || raw.deleted || raw.dead) {
       try {
         const alt = await fetchJson(`${ALGOLIA_ITEM}/${id}`);
@@ -429,18 +669,26 @@ async function showParent(button) {
   }
 }
 
-function onFiltersChanged() {
-  state.shown = PAGE_SIZE;
-  writeHash();
-  renderAll();
-}
-
 els.founders.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-handle]");
   if (!btn) return;
   state.founder = btn.dataset.handle || "";
   onFiltersChanged();
 });
+
+if (els.founderPick) {
+  els.founderPick.addEventListener("change", () => {
+    state.founder = els.founderPick.value || "";
+    onFiltersChanged();
+  });
+}
+
+if (els.founderFilter) {
+  els.founderFilter.addEventListener("input", () => {
+    state.chipQuery = els.founderFilter.value;
+    renderFounderChips();
+  });
+}
 
 els.types.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-type]");
@@ -462,12 +710,20 @@ els.q.addEventListener("keydown", (e) => {
   }
 });
 
-els.more.addEventListener("click", () => {
-  state.shown += PAGE_SIZE;
-  renderList();
-});
+els.more.addEventListener("click", () => showMore());
 
-els.refresh.addEventListener("click", () => loadAll({ bustCache: true }));
+els.refresh.addEventListener("click", () => bootView({ bustCache: true }));
+
+if (els.title) {
+  els.title.addEventListener("click", (e) => {
+    e.preventDefault();
+    state.founder = "";
+    state.type = "all";
+    state.q = "";
+    els.q.value = "";
+    onFiltersChanged();
+  });
+}
 
 els.list.addEventListener("click", (e) => {
   const btn = e.target.closest("button.show-parent");
@@ -476,8 +732,10 @@ els.list.addEventListener("click", (e) => {
 });
 
 window.addEventListener("hashchange", () => {
+  const prev = state.founder;
   applyHash();
   renderAll();
+  if (prev !== state.founder) bootView().then(() => fillVisible());
 });
 
 async function start() {
@@ -496,7 +754,9 @@ async function start() {
     return;
   }
   applyHash();
-  await loadAll();
+  renderAll();
+  await bootView();
+  await fillVisible();
 }
 
 start();

@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildAlgoliaAuthorUrl,
+  buildAlgoliaAuthorsUrl,
+  authorTagsExpr,
+  chunkHandlesForAlgolia,
   nextAlgoliaUntil,
   shouldContinueAlgolia,
   missingSubmittedIds,
@@ -11,6 +14,8 @@ import {
   describeGap,
   CACHE_TTL_MS,
   ALGOLIA_PAGE_SIZE,
+  ALGOLIA_FEED_PAGE_SIZE,
+  ALGOLIA_URL_BUDGET,
 } from "../lib.js";
 
 test("buildAlgoliaAuthorUrl pages by created_at_i after the first 1000", () => {
@@ -89,5 +94,82 @@ test("cache serializes and expires after the TTL", () => {
   assert.equal(parseCache(raw, now + CACHE_TTL_MS + 1), null);
   assert.equal(parseCache("not-json"), null);
   assert.equal(parseCache(null), null);
-  assert.equal(cacheKey("pc"), "hnfounders.v2.pc");
+  assert.equal(cacheKey("pc"), "hnfounders.v3.pc");
+});
+
+test("authorTagsExpr ORs multiple authors and keeps exact case", () => {
+  assert.equal(authorTagsExpr(["pc"]), "author_pc");
+  assert.equal(authorTagsExpr(["pg", "sama"]), "(author_pg,author_sama)");
+  assert.equal(authorTagsExpr(["Rauchg", "DarioAmodei"]), "(author_Rauchg,author_DarioAmodei)");
+  assert.equal(authorTagsExpr([]), "");
+});
+
+test("buildAlgoliaAuthorsUrl encodes an OR tag list and until filter", () => {
+  const url = buildAlgoliaAuthorsUrl(["pc", "Rauchg"], { hitsPerPage: 100, until: 1700000000 });
+  assert.ok(url.startsWith("https://hn.algolia.com/api/v1/search_by_date?"));
+  assert.match(url, /tags=%28author_pc%2Cauthor_Rauchg%29/);
+  assert.match(url, /hitsPerPage=100/);
+  assert.match(url, /numericFilters=created_at_i%3C1700000000/);
+});
+
+test("chunkHandlesForAlgolia keeps a short list in one chunk", () => {
+  const handles = ["pc", "pg", "sama", "collision"];
+  const chunks = chunkHandlesForAlgolia(handles);
+  assert.deepEqual(chunks, [handles]);
+  assert.ok(buildAlgoliaAuthorsUrl(handles).length < ALGOLIA_URL_BUDGET);
+});
+
+test("chunkHandlesForAlgolia splits when the URL would exceed the budget", () => {
+  const handles = ["Rauchg", "DarioAmodei", "lukaspetersson", "natfriedman", "codinghorror"];
+  const chunks = chunkHandlesForAlgolia(handles, { budget: 140, hitsPerPage: 100 });
+  assert.ok(chunks.length >= 2);
+  assert.deepEqual(chunks.flat(), handles);
+  for (const chunk of chunks) {
+    assert.ok(chunk.length >= 1);
+    assert.ok(buildAlgoliaAuthorsUrl(chunk, { hitsPerPage: 100 }).length <= 140 || chunk.length === 1);
+  }
+  // Exact case survives chunking
+  assert.ok(chunks.flat().includes("Rauchg"));
+  assert.ok(chunks.flat().includes("DarioAmodei"));
+});
+
+test("chunkHandlesForAlgolia never drops or remaps a handle", () => {
+  const handles = ["pg", "xal", "levie", "kn0thing"];
+  const chunks = chunkHandlesForAlgolia(handles, { budget: 0, hitsPerPage: ALGOLIA_FEED_PAGE_SIZE });
+  // budget 0 forces one handle per chunk after the first trial may still overflow
+  assert.equal(chunks.flat().length, handles.length);
+  assert.deepEqual(chunks.flat(), handles);
+});
+
+test("a 41-handle author URL stays under the default budget", () => {
+  const handles = [
+    "lukaspetersson", "pc", "gdb", "pmarca", "collision", "brianchesky", "eastdakota",
+    "barmstrong", "sama", "dhouston", "Rauchg", "amasad", "ivanzhao", "mojombo", "sytse",
+    "spez", "mitchellh", "photomatt", "pg", "dhh", "shykes", "dfield", "mikeyk", "emmett",
+    "paul", "xal", "DarioAmodei", "vtenev", "systrom", "mntruell", "jeffiel", "defunkt",
+    "kn0thing", "dshah", "garry", "spolsky", "codinghorror", "natfriedman", "justin",
+    "jasonfried", "levie",
+  ];
+  assert.equal(handles.length, 41);
+  const chunks = chunkHandlesForAlgolia(handles);
+  assert.equal(chunks.length, 1);
+  assert.ok(buildAlgoliaAuthorsUrl(handles, { hitsPerPage: 100, until: 1700000000 }).length < ALGOLIA_URL_BUDGET);
+});
+
+test("serializeCache stores progressive-load fields and parseCache honors v3", () => {
+  const now = 1_700_000_000_000;
+  const raw = serializeCache({
+    profile: { handle: "pg" },
+    items: [{ id: "1" }],
+    until: 100,
+    complete: false,
+    nbHits: 10684,
+  }, now);
+  const data = JSON.parse(raw);
+  assert.equal(data.v, 3);
+  const parsed = parseCache(raw, now);
+  assert.equal(parsed.until, 100);
+  assert.equal(parsed.complete, false);
+  assert.equal(parsed.nbHits, 10684);
+  assert.equal(parseCache(JSON.stringify({ v: 1, fetchedAt: now, items: [] }), now), null);
 });

@@ -11,6 +11,240 @@
       "name": "Patrick Collison",
       "company": "Stripe",
       "note": "Co-founder and CEO of Stripe. HN profile about text links to patrickcollison.com and states he is a Stripe cofounder."
+    },
+    {
+      "handle": "gdb",
+      "name": "Greg Brockman",
+      "company": "OpenAI",
+      "note": "Co-founder of OpenAI. HN profile about text identifies him as Co-Founder and CTO at OpenAI."
+    },
+    {
+      "handle": "pmarca",
+      "name": "Marc Andreessen",
+      "company": "Netscape / a16z",
+      "note": "Co-founder of Netscape and Andreessen Horowitz."
+    },
+    {
+      "handle": "collision",
+      "name": "John Collison",
+      "company": "Stripe",
+      "note": "Co-founder and president of Stripe. HN profile about text links to johncollison.ie."
+    },
+    {
+      "handle": "brianchesky",
+      "name": "Brian Chesky",
+      "company": "Airbnb",
+      "note": "Co-founder and CEO of Airbnb. HN profile about text states that role."
+    },
+    {
+      "handle": "eastdakota",
+      "name": "Matthew Prince",
+      "company": "Cloudflare",
+      "note": "Co-founder and CEO of Cloudflare. HN profile about text states that role."
+    },
+    {
+      "handle": "barmstrong",
+      "name": "Brian Armstrong",
+      "company": "Coinbase",
+      "note": "Co-founder and CEO of Coinbase (YC S12). HN profile about text states that role."
+    },
+    {
+      "handle": "sama",
+      "name": "Sam Altman",
+      "company": "OpenAI / YC",
+      "note": "CEO of OpenAI and former president of Y Combinator. Posted HN AMAs as this account."
+    },
+    {
+      "handle": "dhouston",
+      "name": "Drew Houston",
+      "company": "Dropbox",
+      "note": "Co-founder and CEO of Dropbox (YC S07). HN profile about text states that role."
+    },
+    {
+      "handle": "Rauchg",
+      "name": "Guillermo Rauch",
+      "company": "Vercel",
+      "note": "Co-founder and CEO of Vercel. HN profile about text links to vercel.com. Handle is case-sensitive."
+    },
+    {
+      "handle": "amasad",
+      "name": "Amjad Masad",
+      "company": "Replit",
+      "note": "Co-founder of Replit. HN profile about text links to repl.it."
+    },
+    {
+      "handle": "ivanzhao",
+      "name": "Ivan Zhao",
+      "company": "Notion",
+      "note": "Founder and CEO of Notion."
+    },
+    {
+      "handle": "mojombo",
+      "name": "Tom Preston-Werner",
+      "company": "GitHub",
+      "note": "Co-founder of GitHub. HN profile about text states that role."
+    },
+    {
+      "handle": "sytse",
+      "name": "Sid Sijbrandij",
+      "company": "GitLab",
+      "note": "Co-founder and executive chair of GitLab. HN profile about text states that role."
+    },
+    {
+      "handle": "spez",
+      "name": "Steve Huffman",
+      "company": "Reddit",
+      "note": "Co-founder and CEO of Reddit."
+    },
+    {
+      "handle": "mitchellh",
+      "name": "Mitchell Hashimoto",
+      "company": "HashiCorp / Ghostty",
+      "note": "Co-founder of HashiCorp and creator of Ghostty."
+    },
+    {
+      "handle": "photomatt",
+      "name": "Matt Mullenweg",
+      "company": "WordPress / Automattic",
+      "note": "Co-founder of WordPress and founder of Automattic. HN profile about text states those roles."
+    },
+    {
+      "handle": "pg",
+      "name": "Paul Graham",
+      "company": "Y Combinator",
+      "note": "Co-founder of Y Combinator and creator of Hacker News."
+    },
+    {
+      "handle": "dhh",
+      "name": "David Heinemeier Hansson",
+      "company": "37signals / Rails",
+      "note": "Co-founder of 37signals and creator of Ruby on Rails."
+    },
+    {
+      "handle": "shykes",
+      "name": "Solomon Hykes",
+      "company": "Docker / Dagger",
+      "note": "Co-founder of Docker and Dagger. HN profile about text states those roles."
+    },
+    {
+      "handle": "dfield",
+      "name": "Dylan Field",
+      "company": "Figma",
+      "note": "Co-founder and CEO of Figma. HN profile about text states that role."
+    },
+    {
+      "handle": "mikeyk",
+      "name": "Mike Krieger",
+      "company": "Instagram / Anthropic",
+      "note": "Co-founder and former CTO of Instagram; Chief Product Officer at Anthropic. HN profile about text states those roles."
+    },
+    {
+      "handle": "emmett",
+      "name": "Emmett Shear",
+      "company": "Twitch",
+      "note": "Co-founder of Twitch and former interim CEO of OpenAI. HN profile about text identifies this account."
+    },
+    {
+      "handle": "paul",
+      "name": "Paul Buchheit",
+      "company": "Gmail / FriendFeed",
+      "note": "Creator of Gmail and co-founder of FriendFeed. HN profile about text links to his Wikipedia page."
+    },
+    {
+      "handle": "xal",
+      "name": "Tobi L\u00fctke",
+      "company": "Shopify",
+      "note": "Co-founder and CEO of Shopify. HN profile about text names him and shopify.com."
+    },
+    {
+      "handle": "DarioAmodei",
+      "name": "Dario Amodei",
+      "company": "Anthropic",
+      "note": "Co-founder and CEO of Anthropic. Handle is case-sensitive."
+    },
+    {
+      "handle": "vtenev",
+      "name": "Vlad Tenev",
+      "company": "Robinhood",
+      "note": "Co-founder and CEO of Robinhood."
+    },
+    {
+      "handle": "systrom",
+      "name": "Kevin Systrom",
+      "company": "Instagram",
+      "note": "Co-founder of Instagram."
+    },
+    {
+      "handle": "mntruell",
+      "name": "Michael Truell",
+      "company": "Cursor",
+      "note": "Co-founder and CEO of Cursor. HN profile about text states that role."
+    },
+    {
+      "handle": "jeffiel",
+      "name": "Jeff Lawson",
+      "company": "Twilio",
+      "note": "Co-founder of Twilio."
+    },
+    {
+      "handle": "defunkt",
+      "name": "Chris Wanstrath",
+      "company": "GitHub",
+      "note": "Co-founder of GitHub."
+    },
+    {
+      "handle": "kn0thing",
+      "name": "Alexis Ohanian",
+      "company": "Reddit",
+      "note": "Co-founder of Reddit. HN profile about text mentions founding Reddit and Initialized."
+    },
+    {
+      "handle": "dshah",
+      "name": "Dharmesh Shah",
+      "company": "HubSpot",
+      "note": "Co-founder and CTO of HubSpot. HN profile about text states that role."
+    },
+    {
+      "handle": "garry",
+      "name": "Garry Tan",
+      "company": "Y Combinator",
+      "note": "President and CEO of Y Combinator; previously co-founded Posterous and Initialized Capital. HN profile about text identifies him."
+    },
+    {
+      "handle": "spolsky",
+      "name": "Joel Spolsky",
+      "company": "Stack Overflow / Fog Creek",
+      "note": "Co-founder of Stack Exchange and Fog Creek Software. HN profile about text states those roles."
+    },
+    {
+      "handle": "codinghorror",
+      "name": "Jeff Atwood",
+      "company": "Stack Overflow / Discourse",
+      "note": "Co-founder of Stack Overflow and Discourse."
+    },
+    {
+      "handle": "natfriedman",
+      "name": "Nat Friedman",
+      "company": "GitHub / Xamarin",
+      "note": "Former CEO of GitHub and co-founder of Xamarin. HN profile about text says CEO of GitHub."
+    },
+    {
+      "handle": "justin",
+      "name": "Justin Kan",
+      "company": "Twitch",
+      "note": "Co-founder of Twitch and former YC partner."
+    },
+    {
+      "handle": "jasonfried",
+      "name": "Jason Fried",
+      "company": "37signals",
+      "note": "Co-founder of 37signals."
+    },
+    {
+      "handle": "levie",
+      "name": "Aaron Levie",
+      "company": "Box",
+      "note": "Co-founder and CEO of Box."
     }
   ]
 }

@@ -7,9 +7,13 @@ export const FIREBASE_USER = "https://hacker-news.firebaseio.com/v0/user";
 export const FIREBASE_ITEM = "https://hacker-news.firebaseio.com/v0/item";
 export const HN_ITEM = "https://news.ycombinator.com/item?id=";
 export const HN_USER = "https://news.ycombinator.com/user?id=";
-export const CACHE_PREFIX = "hnfounders.v2.";
+export const CACHE_PREFIX = "hnfounders.v3.";
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 export const ALGOLIA_PAGE_SIZE = 1000;
+export const ALGOLIA_FEED_PAGE_SIZE = 100;
+/** Conservative max URL length for Algolia requests (chunk author lists if longer). */
+export const ALGOLIA_URL_BUDGET = 1800;
+export const GAP_FILL_MAX = 80;
 
 const ALLOWED_TAGS = new Set(["a", "p", "i", "b", "em", "strong", "pre", "code", "br"]);
 const VOID_TAGS = new Set(["br"]);
@@ -254,6 +258,49 @@ export function buildAlgoliaAuthorUrl(handle, opts = {}) {
   return `${ALGOLIA_SEARCH}?${params.toString()}`;
 }
 
+/** Algolia OR expression over author tags, preserving exact handle case. */
+export function authorTagsExpr(handles) {
+  const parts = (handles || []).filter(Boolean).map((h) => `author_${h}`);
+  if (!parts.length) return "";
+  if (parts.length === 1) return parts[0];
+  return `(${parts.join(",")})`;
+}
+
+export function buildAlgoliaAuthorsUrl(handles, opts = {}) {
+  const hitsPerPage = opts.hitsPerPage == null ? ALGOLIA_FEED_PAGE_SIZE : opts.hitsPerPage;
+  const params = new URLSearchParams();
+  params.set("tags", authorTagsExpr(handles));
+  params.set("hitsPerPage", String(hitsPerPage));
+  if (opts.page != null) params.set("page", String(opts.page));
+  if (opts.until != null) params.set("numericFilters", `created_at_i<${opts.until}`);
+  return `${ALGOLIA_SEARCH}?${params.toString()}`;
+}
+
+/**
+ * Split handles into groups whose Algolia URLs stay under the length budget.
+ * Exact handle casing is preserved; a handle is never split across chunks.
+ */
+export function chunkHandlesForAlgolia(handles, opts = {}) {
+  const list = (handles || []).filter(Boolean);
+  const budget = opts.budget == null ? ALGOLIA_URL_BUDGET : opts.budget;
+  const hitsPerPage = opts.hitsPerPage == null ? ALGOLIA_FEED_PAGE_SIZE : opts.hitsPerPage;
+  const until = opts.until;
+  const chunks = [];
+  let current = [];
+  for (const handle of list) {
+    const trial = current.concat([handle]);
+    const url = buildAlgoliaAuthorsUrl(trial, { hitsPerPage, until });
+    if (current.length && url.length > budget) {
+      chunks.push(current);
+      current = [handle];
+    } else {
+      current = trial;
+    }
+  }
+  if (current.length) chunks.push(current);
+  return chunks;
+}
+
 export function nextAlgoliaUntil(hits) {
   if (!hits || !hits.length) return null;
   let min = Infinity;
@@ -392,7 +439,7 @@ export function parseCache(raw, now = Date.now()) {
   } catch {
     return null;
   }
-  if (!data || data.v !== 1 || !Array.isArray(data.items)) return null;
+  if (!data || data.v !== 3 || !Array.isArray(data.items)) return null;
   if (typeof data.fetchedAt !== "number") return null;
   if (now - data.fetchedAt > CACHE_TTL_MS) return null;
   return data;
@@ -400,11 +447,15 @@ export function parseCache(raw, now = Date.now()) {
 
 export function serializeCache(payload, now = Date.now()) {
   return JSON.stringify({
-    v: 1,
+    v: 3,
     fetchedAt: now,
     profile: payload.profile || null,
     items: payload.items || [],
     gap: payload.gap || null,
+    stats: payload.stats || null,
+    until: payload.until == null ? null : payload.until,
+    complete: Boolean(payload.complete),
+    nbHits: payload.nbHits == null ? null : payload.nbHits,
   });
 }
 

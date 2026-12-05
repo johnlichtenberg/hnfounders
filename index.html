@@ -21,6 +21,12 @@
     <span id="count" class="count"></span>
     <button id="refresh" type="button" class="refresh" aria-label="Refresh">↻<span class="lbl"> Refresh</span></button>
   </div>
+  <div class="picker">
+    <label class="sr-only" for="founderPick">Jump to founder</label>
+    <select id="founderPick" aria-label="Jump to founder"></select>
+    <label class="sr-only" for="founderFilter">Filter founders</label>
+    <input id="founderFilter" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Find a founder" aria-label="Filter founders">
+  </div>
   <nav id="founders" class="tabs" role="toolbar" aria-label="Founders"></nav>
   <div id="types" class="tabs types" role="toolbar" aria-label="Type">
     <button type="button" data-type="all" aria-pressed="true">All</button>
@@ -43,6 +49,7 @@
 <footer class="foot">
   Posts and comments come from the official Hacker News API and the HN Algolia search API.
   Each item links to its thread on news.ycombinator.com. Story titles can also open the original URL.
+  The All view loads the newest posts first and older ones when you tap Show more.
   Add a founder by editing <code>founders.json</code>.
 </footer>
 </body>
