@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#fff7f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161311" media="(prefers-color-scheme: dark)">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://hacker-news.firebaseio.com https://hn.algolia.com; base-uri 'none'; form-action 'none'">
+<title>HN Founders</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <h1><a href="#" id="title">HN Founders</a></h1>
+    <span id="count" class="count"></span>
+    <button id="refresh" type="button" class="refresh" aria-label="Refresh">↻<span class="lbl"> Refresh</span></button>
+  </div>
+  <nav id="founders" class="tabs" role="toolbar" aria-label="Founders"></nav>
+  <div id="types" class="tabs types" role="toolbar" aria-label="Type">
+    <button type="button" data-type="all" aria-pressed="true">All</button>
+    <button type="button" data-type="posts" aria-pressed="false">Posts</button>
+    <button type="button" data-type="comments" aria-pressed="false">Comments</button>
+  </div>
+  <div class="search">
+    <label class="sr-only" for="q">Search loaded posts and comments</label>
+    <input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Search loaded posts and comments" aria-label="Search loaded posts and comments">
+  </div>
+</header>
+<main>
+  <section id="stats" class="stats" hidden></section>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <div id="list" class="list"></div>
+  <p id="empty" class="empty" hidden>No posts or comments match.</p>
+  <button id="more" type="button" class="more" hidden>Show more</button>
+  <noscript><p class="empty">This page needs JavaScript to load Hacker News items.</p></noscript>
+</main>
+<footer class="foot">
+  Posts and comments come from the official Hacker News API and the HN Algolia search API.
+  Each item links to its thread on news.ycombinator.com. Story titles can also open the original URL.
+  Add a founder by editing <code>founders.json</code>.
+</footer>
+</body>
+</html>

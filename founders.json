@@ -1,0 +1,16 @@
+{
+  "founders": [
+    {
+      "handle": "lukaspetersson",
+      "name": "Lukas Petersson",
+      "company": "Andon Labs",
+      "note": "Co-founder and CEO of Andon Labs (YC W24)."
+    },
+    {
+      "handle": "pc",
+      "name": "Patrick Collison",
+      "company": "Stripe",
+      "note": "Co-founder and CEO of Stripe. HN profile about text links to patrickcollison.com and states he is a Stripe cofounder."
+    }
+  ]
+}
