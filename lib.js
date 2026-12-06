@@ -7,12 +7,14 @@ export const FIREBASE_USER = "https://hacker-news.firebaseio.com/v0/user";
 export const FIREBASE_ITEM = "https://hacker-news.firebaseio.com/v0/item";
 export const HN_ITEM = "https://news.ycombinator.com/item?id=";
 export const HN_USER = "https://news.ycombinator.com/user?id=";
-export const CACHE_PREFIX = "hnfounders.v3.";
+export const CACHE_PREFIX = "hnfounders.v4.";
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 export const ALGOLIA_PAGE_SIZE = 1000;
 export const ALGOLIA_FEED_PAGE_SIZE = 100;
 /** Conservative max URL length for Algolia requests (chunk author lists if longer). */
 export const ALGOLIA_URL_BUDGET = 1800;
+/** Algolia stops returning exhaustive hit counts around 40 OR'd author tags; stay under that. */
+export const ALGOLIA_AUTHOR_CHUNK = 30;
 export const GAP_FILL_MAX = 80;
 
 const ALLOWED_TAGS = new Set(["a", "p", "i", "b", "em", "strong", "pre", "code", "br"]);
@@ -277,12 +279,14 @@ export function buildAlgoliaAuthorsUrl(handles, opts = {}) {
 }
 
 /**
- * Split handles into groups whose Algolia URLs stay under the length budget.
+ * Split handles into groups whose Algolia URLs stay under the length budget
+ * and under the author-tag cap (so hit counts stay exhaustive).
  * Exact handle casing is preserved; a handle is never split across chunks.
  */
 export function chunkHandlesForAlgolia(handles, opts = {}) {
   const list = (handles || []).filter(Boolean);
   const budget = opts.budget == null ? ALGOLIA_URL_BUDGET : opts.budget;
+  const maxAuthors = opts.maxAuthors == null ? ALGOLIA_AUTHOR_CHUNK : opts.maxAuthors;
   const hitsPerPage = opts.hitsPerPage == null ? ALGOLIA_FEED_PAGE_SIZE : opts.hitsPerPage;
   const until = opts.until;
   const chunks = [];
@@ -290,7 +294,9 @@ export function chunkHandlesForAlgolia(handles, opts = {}) {
   for (const handle of list) {
     const trial = current.concat([handle]);
     const url = buildAlgoliaAuthorsUrl(trial, { hitsPerPage, until });
-    if (current.length && url.length > budget) {
+    const tooLong = current.length && url.length > budget;
+    const tooMany = current.length && maxAuthors > 0 && trial.length > maxAuthors;
+    if (tooLong || tooMany) {
       chunks.push(current);
       current = [handle];
     } else {

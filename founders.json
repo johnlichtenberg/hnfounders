@@ -245,6 +245,156 @@
       "name": "Aaron Levie",
       "company": "Box",
       "note": "Co-founder and CEO of Box."
+    },
+    {
+      "handle": "karpathy",
+      "name": "Andrej Karpathy",
+      "company": "Tesla / OpenAI",
+      "note": "Independent researcher. HN about text says he was Director of AI at Tesla and at OpenAI, taught CS231n, and has a Stanford PhD."
+    },
+    {
+      "handle": "KentBeck",
+      "name": "Kent Beck",
+      "company": "TDD / JUnit",
+      "note": "Programmer and author who created Extreme Programming and Test-Driven Development and co-created JUnit. HN about text names him."
+    },
+    {
+      "handle": "jeresig",
+      "name": "John Resig",
+      "company": "jQuery",
+      "note": "Creator of the jQuery JavaScript library. HN about text identifies him as creator and lead developer of jQuery."
+    },
+    {
+      "handle": "BrendanEich",
+      "name": "Brendan Eich",
+      "company": "JavaScript / Brave",
+      "note": "Created JavaScript and co-founded Mozilla and Brave."
+    },
+    {
+      "handle": "richhickey",
+      "name": "Rich Hickey",
+      "company": "Clojure",
+      "note": "Creator of the Clojure programming language."
+    },
+    {
+      "handle": "moxie",
+      "name": "Moxie Marlinspike",
+      "company": "Signal",
+      "note": "Creator of Signal. HN about text is his name."
+    },
+    {
+      "handle": "norvig",
+      "name": "Peter Norvig",
+      "company": "Google",
+      "note": "Former director of research at Google. HN about text links to norvig.com."
+    },
+    {
+      "handle": "armon",
+      "name": "Armon Dadgar",
+      "company": "HashiCorp",
+      "note": "Co-founder and CTO of HashiCorp. HN about text states that role."
+    },
+    {
+      "handle": "rtm",
+      "name": "Robert Morris",
+      "company": "MIT",
+      "note": "This account is often identified as Robert Tappan Morris, MIT professor and author of the 1988 Morris worm. The HN profile has no about text and does not name him, so that identification is only moderately confident."
+    },
+    {
+      "handle": "tomdale",
+      "name": "Tom Dale",
+      "company": "Ember.js",
+      "note": "Co-founder of Ember.js."
+    },
+    {
+      "handle": "dmbaggett",
+      "name": "Dave Baggett",
+      "company": "Naughty Dog / Inky",
+      "note": "HN about text says he was the first employee at Naughty Dog and wrote around half the code for Crash Bandicoot."
+    },
+    {
+      "handle": "eladgil",
+      "name": "Elad Gil",
+      "company": "Gil Capital",
+      "note": "Investor and operator. Many of this account's HN submissions are from blog.eladgil.com."
+    },
+    {
+      "handle": "cdixon",
+      "name": "Chris Dixon",
+      "company": "a16z",
+      "note": "General partner at Andreessen Horowitz. HN about text links to cdixon.org."
+    },
+    {
+      "handle": "rsc",
+      "name": "Russ Cox",
+      "company": "Go",
+      "note": "Engineer on the Go programming language; often writes about Go and Plan 9 systems work."
+    },
+    {
+      "handle": "bcantrill",
+      "name": "Bryan Cantrill",
+      "company": "Oxide",
+      "note": "Co-founder of Oxide Computer and former Joyent CTO. HN about text links to his dtrace.org blog."
+    },
+    {
+      "handle": "vbuterin",
+      "name": "Vitalik Buterin",
+      "company": "Ethereum",
+      "note": "Co-founder of Ethereum and author of the Ethereum whitepaper."
+    },
+    {
+      "handle": "antirez",
+      "name": "Salvatore Sanfilippo",
+      "company": "Redis",
+      "note": "Creator of Redis. HN about text links to antirez.com."
+    },
+    {
+      "handle": "Jarred",
+      "name": "Jarred Sumner",
+      "company": "Bun",
+      "note": "Creator of the Bun JavaScript runtime. HN about text mentions Bun is hiring. Handle is case-sensitive."
+    },
+    {
+      "handle": "timbray",
+      "name": "Tim Bray",
+      "company": "XML / AWS",
+      "note": "Co-author of the original XML specification; later worked at AWS."
+    },
+    {
+      "handle": "msuster",
+      "name": "Mark Suster",
+      "company": "Upfront Ventures",
+      "note": "Venture capitalist. HN about text says he is a two-time entrepreneur who later became a VC."
+    },
+    {
+      "handle": "fredwilson",
+      "name": "Fred Wilson",
+      "company": "Union Square Ventures",
+      "note": "Co-founder of Union Square Ventures. HN about text says 'i am a vc' and links to avc.com."
+    },
+    {
+      "handle": "wycats",
+      "name": "Yehuda Katz",
+      "company": "Ember / Rust",
+      "note": "Co-creator of Ember.js and a member of the Rust core team."
+    },
+    {
+      "handle": "werner",
+      "name": "Werner Vogels",
+      "company": "Amazon",
+      "note": "CTO of Amazon. Most of this account's submissions link to allthingsdistributed.com."
+    },
+    {
+      "handle": "kentonv",
+      "name": "Kenton Varda",
+      "company": "Cloudflare",
+      "note": "Tech lead for Cloudflare Workers. HN about text also names Cap'n Proto and Sandstorm."
+    },
+    {
+      "handle": "jph00",
+      "name": "Jeremy Howard",
+      "company": "Answer.AI / fast.ai",
+      "note": "Co-founder of fast.ai and Answer.AI. HN about text names him and those organizations."
     }
   ]
 }

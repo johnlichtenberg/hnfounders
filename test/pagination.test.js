@@ -16,6 +16,7 @@ import {
   ALGOLIA_PAGE_SIZE,
   ALGOLIA_FEED_PAGE_SIZE,
   ALGOLIA_URL_BUDGET,
+  ALGOLIA_AUTHOR_CHUNK,
 } from "../lib.js";
 
 test("buildAlgoliaAuthorUrl pages by created_at_i after the first 1000", () => {
@@ -94,7 +95,7 @@ test("cache serializes and expires after the TTL", () => {
   assert.equal(parseCache(raw, now + CACHE_TTL_MS + 1), null);
   assert.equal(parseCache("not-json"), null);
   assert.equal(parseCache(null), null);
-  assert.equal(cacheKey("pc"), "hnfounders.v3.pc");
+  assert.equal(cacheKey("pc"), "hnfounders.v4.pc");
 });
 
 test("authorTagsExpr ORs multiple authors and keeps exact case", () => {
@@ -141,19 +142,34 @@ test("chunkHandlesForAlgolia never drops or remaps a handle", () => {
   assert.deepEqual(chunks.flat(), handles);
 });
 
-test("a 41-handle author URL stays under the default budget", () => {
-  const handles = [
-    "lukaspetersson", "pc", "gdb", "pmarca", "collision", "brianchesky", "eastdakota",
-    "barmstrong", "sama", "dhouston", "Rauchg", "amasad", "ivanzhao", "mojombo", "sytse",
-    "spez", "mitchellh", "photomatt", "pg", "dhh", "shykes", "dfield", "mikeyk", "emmett",
-    "paul", "xal", "DarioAmodei", "vtenev", "systrom", "mntruell", "jeffiel", "defunkt",
-    "kn0thing", "dshah", "garry", "spolsky", "codinghorror", "natfriedman", "justin",
-    "jasonfried", "levie",
-  ];
-  assert.equal(handles.length, 41);
-  const chunks = chunkHandlesForAlgolia(handles);
-  assert.equal(chunks.length, 1);
-  assert.ok(buildAlgoliaAuthorsUrl(handles, { hitsPerPage: 100, until: 1700000000 }).length < ALGOLIA_URL_BUDGET);
+test("a 66-handle author list is split so each Algolia request stays exhaustive", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const data = JSON.parse(await readFile(new URL("../founders.json", import.meta.url), "utf8"));
+  const handles = data.founders.map((f) => f.handle);
+  assert.equal(handles.length, 66);
+  assert.ok(!handles.includes("patio11"));
+  assert.ok(handles.includes("Rauchg"));
+  assert.ok(handles.includes("DarioAmodei"));
+  assert.ok(handles.includes("KentBeck"));
+  assert.ok(handles.includes("BrendanEich"));
+  assert.ok(handles.includes("Jarred"));
+  const urlLen = buildAlgoliaAuthorsUrl(handles, { hitsPerPage: 100, until: 1700000000 }).length;
+  assert.ok(urlLen < ALGOLIA_URL_BUDGET, `66-author URL length ${urlLen}`);
+  const chunks = chunkHandlesForAlgolia(handles, { hitsPerPage: 100, until: 1700000000 });
+  assert.ok(chunks.length >= 2);
+  assert.deepEqual(chunks.flat(), handles);
+  for (const chunk of chunks) {
+    assert.ok(chunk.length <= ALGOLIA_AUTHOR_CHUNK);
+    assert.ok(buildAlgoliaAuthorsUrl(chunk, { hitsPerPage: 100, until: 1700000000 }).length <= ALGOLIA_URL_BUDGET);
+  }
+});
+
+test("chunkHandlesForAlgolia caps authors per request even when the URL is short", () => {
+  const handles = Array.from({ length: 66 }, (_, i) => `u${i}`);
+  const chunks = chunkHandlesForAlgolia(handles, { maxAuthors: 30, budget: 10000 });
+  assert.equal(chunks.length, 3);
+  assert.deepEqual(chunks.map((c) => c.length), [30, 30, 6]);
+  assert.deepEqual(chunks.flat(), handles);
 });
 
 test("serializeCache stores progressive-load fields and parseCache honors v3", () => {
