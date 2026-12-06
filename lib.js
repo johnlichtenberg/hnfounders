@@ -7,7 +7,7 @@ export const FIREBASE_USER = "https://hacker-news.firebaseio.com/v0/user";
 export const FIREBASE_ITEM = "https://hacker-news.firebaseio.com/v0/item";
 export const HN_ITEM = "https://news.ycombinator.com/item?id=";
 export const HN_USER = "https://news.ycombinator.com/user?id=";
-export const CACHE_PREFIX = "hnfounders.v4.";
+export const CACHE_PREFIX = "hnfounders.v5.";
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 export const ALGOLIA_PAGE_SIZE = 1000;
 export const ALGOLIA_FEED_PAGE_SIZE = 100;
@@ -311,7 +311,7 @@ export function nextAlgoliaUntil(hits) {
   if (!hits || !hits.length) return null;
   let min = Infinity;
   for (const h of hits) {
-    const t = num(h.created_at_i);
+    const t = num(h && h.created_at_i) ?? num(h && h.createdAt);
     if (t != null && t < min) min = t;
   }
   return min === Infinity ? null : min;
@@ -342,6 +342,31 @@ export function mergeItems(lists) {
     }
   }
   return [...byId.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+
+/**
+ * Merge Algolia pages from disjoint author chunks into a complete newest window.
+ * Each full chunk's oldest timestamp is a horizon; items older than the latest
+ * horizon may be missing from busier chunks, so they are dropped. until is that horizon.
+ */
+export function mergeAuthorChunkPages(chunkLists, hitsPerPage = ALGOLIA_FEED_PAGE_SIZE) {
+  const lists = (chunkLists || []).map((list) => list || []);
+  const horizons = [];
+  let allShort = true;
+  for (const items of lists) {
+    if (items.length >= hitsPerPage) {
+      allShort = false;
+      const t = nextAlgoliaUntil(items);
+      if (t != null) horizons.push(t);
+    }
+  }
+  const merged = mergeItems(lists);
+  if (allShort || !horizons.length) {
+    return { items: merged, until: nextAlgoliaUntil(merged), complete: true };
+  }
+  const horizon = Math.max(...horizons);
+  const items = merged.filter((it) => (it.createdAt ?? it.created_at_i ?? 0) >= horizon);
+  return { items, until: horizon, complete: false };
 }
 
 function itemScore(item) {

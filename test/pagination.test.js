@@ -5,6 +5,7 @@ import {
   buildAlgoliaAuthorsUrl,
   authorTagsExpr,
   chunkHandlesForAlgolia,
+  mergeAuthorChunkPages,
   nextAlgoliaUntil,
   shouldContinueAlgolia,
   missingSubmittedIds,
@@ -95,7 +96,7 @@ test("cache serializes and expires after the TTL", () => {
   assert.equal(parseCache(raw, now + CACHE_TTL_MS + 1), null);
   assert.equal(parseCache("not-json"), null);
   assert.equal(parseCache(null), null);
-  assert.equal(cacheKey("pc"), "hnfounders.v4.pc");
+  assert.equal(cacheKey("pc"), "hnfounders.v5.pc");
 });
 
 test("authorTagsExpr ORs multiple authors and keeps exact case", () => {
@@ -188,4 +189,31 @@ test("serializeCache stores progressive-load fields and parseCache honors v3", (
   assert.equal(parsed.complete, false);
   assert.equal(parsed.nbHits, 10684);
   assert.equal(parseCache(JSON.stringify({ v: 1, fetchedAt: now, items: [] }), now), null);
+});
+
+test("mergeAuthorChunkPages keeps only the complete newest window", () => {
+  const busy = [
+    { id: "a1", createdAt: 300, kind: "comment", source: "algolia" },
+    { id: "a2", createdAt: 250, kind: "comment", source: "algolia" },
+    { id: "a3", createdAt: 200, kind: "comment", source: "algolia" },
+  ];
+  const quiet = [
+    { id: "b1", createdAt: 280, kind: "comment", source: "algolia" },
+    { id: "b2", createdAt: 50, kind: "comment", source: "algolia" },
+  ];
+  // hitsPerPage 2 means quiet is a full page ending at 50, busy full page ending at 200
+  const { items, until, complete } = mergeAuthorChunkPages([busy.slice(0, 2), quiet], 2);
+  assert.equal(complete, false);
+  assert.equal(until, 250); // max of chunk horizons (250 from busy's oldest, 50 from quiet)
+  assert.deepEqual(items.map((i) => i.id), ["a1", "b1", "a2"]);
+  assert.ok(!items.some((i) => i.id === "b2")); // older than the complete window
+});
+
+test("mergeAuthorChunkPages keeps everything when every chunk is short", () => {
+  const a = [{ id: "1", createdAt: 10, kind: "story", source: "algolia" }];
+  const b = [{ id: "2", createdAt: 20, kind: "story", source: "algolia" }];
+  const { items, until, complete } = mergeAuthorChunkPages([a, b], 100);
+  assert.equal(complete, true);
+  assert.deepEqual(items.map((i) => i.id), ["2", "1"]);
+  assert.equal(until, 10);
 });

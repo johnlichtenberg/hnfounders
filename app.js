@@ -17,6 +17,7 @@ import {
   hnItemUrl,
   hnUserUrl,
   isPostType,
+  mergeAuthorChunkPages,
   mergeItems,
   missingSubmittedIds,
   nextAlgoliaUntil,
@@ -149,19 +150,19 @@ async function fetchAlgoliaPage(handles, until) {
       return fetchJson(url);
     })
   );
-  const hits = [];
+  const lists = [];
   let nbHits = 0;
-  let short = true;
   for (const data of pages) {
     const page = Array.isArray(data.hits) ? data.hits : [];
-    hits.push(...page);
+    lists.push(page.map(parseAlgoliaHit).filter(Boolean));
     if (typeof data.nbHits === "number") nbHits += data.nbHits;
-    if (shouldContinueAlgolia(page, ALGOLIA_FEED_PAGE_SIZE)) short = false;
   }
+  const merged = mergeAuthorChunkPages(lists, ALGOLIA_FEED_PAGE_SIZE);
   return {
-    items: hits.map(parseAlgoliaHit).filter(Boolean),
+    items: merged.items,
+    until: merged.until,
     nbHits,
-    complete: short || hits.length === 0,
+    complete: merged.complete,
   };
 }
 
@@ -183,7 +184,7 @@ async function loadAllFeed({ more = false, bustCache = false } = {}) {
   const until = more ? state.allFeed.until : null;
   const page = await fetchAlgoliaPage(handlesList(), until);
   const items = more ? mergeItems([state.allFeed.items, page.items]) : page.items;
-  const newUntil = nextAlgoliaUntil(page.items);
+  const newUntil = page.until != null ? page.until : nextAlgoliaUntil(page.items);
   const complete = page.complete || (more && !page.items.length);
   state.allFeed = {
     items,
@@ -257,7 +258,7 @@ async function loadFounderPage(handle, { more = false, bustCache = false } = {})
   const until = more ? rec.until : null;
   const page = await fetchAlgoliaPage([handle], until);
   rec.items = more ? mergeItems([rec.items, page.items]) : page.items;
-  rec.until = nextAlgoliaUntil(page.items) != null ? nextAlgoliaUntil(page.items) : rec.until;
+  rec.until = page.until != null ? page.until : (nextAlgoliaUntil(page.items) != null ? nextAlgoliaUntil(page.items) : rec.until);
   rec.complete = page.complete || (more && !page.items.length);
   rec.fromCache = false;
   if (page.nbHits != null) rec.nbHits = page.nbHits;
